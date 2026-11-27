@@ -18,11 +18,7 @@
                     "type": "object",
                     "properties": {
                         "type": {
-                            "type": "string",
-                            "enum": [
-                                "string",
-                                "number"
-                            ]
+                            "type": "string"
                         }
                     },
                     "required": ["type"],
@@ -33,11 +29,7 @@
                 "type": "object",
                 "properties": {
                     "type": {
-                        "type": "string",
-                        "enum": [
-                            "string",
-                            "number"
-                        ]
+                        "type": "string"
                     }
                 },
                 "required": ["type"],

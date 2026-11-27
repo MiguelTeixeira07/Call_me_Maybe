@@ -1,3 +1,6 @@
+import json
+import re
+from time import perf_counter
 from typing import Iterator
 from itertools import zip_longest
 from llm_sdk.llm_sdk import Small_LLM_Model
@@ -151,8 +154,11 @@ class Utils:
         Returns:
             str: Context text describing the available functions.
         """
-        context: str = \
-            'These are your functions. Only one must be chosen at a '
+        context: str = ''
+        
+        with open('src/generator/param_context.txt') as fd:
+            context += fd.read()
+        context += '\nThese are your functions. Only one must be chosen at a '
         context += 'time. Choose the best one for each task.\n'
         for function in functions:
             context += 'function name: ' + \
@@ -218,45 +224,90 @@ class Utils:
             out_file.write(file_content)
 
     @staticmethod
+    def get_special_token_id(model, token: str) -> int:
+        """Get the ID of a special token using the SDK tokenizer."""
+        token_ids = model.encode(token).tolist()[0]
+
+        if len(token_ids) != 1:
+            raise ValueError(f'{token} is not a recognized special token')
+
+        return token_ids[0]
+
+
+    def get_special_tokens(model) -> dict[str, int]:
+        """Retrieve the special tokens used by the generator."""
+        tokens = {
+            '<|im_start|>': Utils.get_special_token_id(model, '<|im_start|>'),
+            '<|im_end|>': Utils.get_special_token_id(model, '<|im_end|>'),
+            '<|endoftext|>': Utils.get_special_token_id(model, '<|endoftext|>')
+        }
+
+        return tokens
+
+
     def generate_param(
         param: str,
-        type: str,
+        param_type: str,
         input_ids: list[int],
-        model: Small_LLM_Model
-    ) -> tuple[list[int], list[int]]:
-        """Generates the value of a single parameter.
+        model: Small_LLM_Model,
+        max_tokens: int = 128,
+        max_thinking_tokens: int = 12,
+        timeout: int = 60
+    ) -> str:
+        """Generate a parameter value and return it as a string."""
 
-        Appends a follow-up question to the input and generates tokens
-        greedily until a closing double quote is produced. For parameters of
-        type 'number', the logits are restricted to digits and the quote.
+        special_tokens = Utils.get_special_tokens(model)
+        think_end = model.encode('</think>').tolist()[0]
 
-        Args:
-            param (str): Name of the parameter to generate.
-            type (str): Type of the parameter ('number' or 'string').
-            input_ids (list[int]): Token ids of the context so far. Extended
-                in place.
-            model (Small_LLM_Model): Model used to generate the tokens.
+        instruction = (
+            f'\nGenerate the value for parameter "{param}". '
+            'Use the previous context to determine the correct value. '
+            'Return only the value itself. '
+            'Do not include explanations, Markdown, or code fences. '
+            'End your response when the value is complete.'
+            f'\nExpected type: {param_type}. '
+            f'\n<|im_start|><think>The best value for parameter "{param}" is '
+        )
 
-        Returns:
-            tuple[list[int], list[int]]: The generated token ids and the
-                updated input ids.
-        """
-        follow_up: str = f'\nThe best value for parameter "{param}" is "'
-        input_ids += model.encode(follow_up).tolist()[0]
+        context = input_ids.copy()
+        context.extend(model.encode(instruction).tolist()[0])
 
-        logits: list[float] = []
-        answer: list[int] = []
-        while '"' not in model.decode(answer):
-            if type == 'number':
-                logits = Utils.restrict_logits(
-                    model.get_logits_from_input_ids(input_ids),
-                    set(model.encode('0123456789"').tolist()[0])
+        answer = []
+        thinking_tokens = 0
+        thinking = True
+        start = perf_counter()
+
+        for _ in range(max_tokens):
+            if perf_counter() - start > timeout:
+                raise TimeoutError(
+                    f'Parameter generation timed out: {model.decode(answer)}'
                 )
-            else:
-                logits = model.get_logits_from_input_ids(
-                    input_ids
-                )
-            input_ids.append(logits.index(max(logits)))
-            answer.append(logits.index(max(logits)))
 
-        return (answer, input_ids)
+            logits = model.get_logits_from_input_ids(context)
+
+            next_token = max(
+                range(len(logits)),
+                key=lambda token_id: logits[token_id]
+            )
+            print(model.decode(next_token), end='', flush=True)
+
+            context.append(next_token)
+
+            if thinking:
+                thinking_tokens += 1
+
+                if context[-len(think_end):] == think_end:
+                    thinking = False
+
+                elif thinking_tokens >= max_thinking_tokens:
+                    context.extend(think_end)
+                    thinking = False
+
+                continue
+
+            if next_token in special_tokens.values():
+                break
+
+            answer.append(next_token)
+
+        return model.decode(answer).strip()

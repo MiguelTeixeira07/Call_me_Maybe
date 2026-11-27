@@ -131,7 +131,6 @@ class FunctionCaller:
         output: list[Func] = []
         answers: list[str] = []
         context: str = ''
-        ans: str
         input_ids: list[int] = []
 
         for func_name, prompt, u_prompt in zip(
@@ -157,17 +156,15 @@ class FunctionCaller:
             ).tolist()[0]
             answers = []
             for param, type in chosen_func.parameters.items():
-                answer, input_ids = Utils.generate_param(
+                answer = Utils.generate_param(
                     param,
                     type.type,
                     input_ids,
                     model
                 )
-                ans = model.decode(answer)
-                ans = ans[:ans.index('"')]
-                answers.append(ans)
+                answers.append(answer)
 
-                print(f'\tParam "{param}": "{ans}"')
+                print(f'\tParam "{param}": "{answer}"')
 
             output.append(Func(
                 prompt=u_prompt,
