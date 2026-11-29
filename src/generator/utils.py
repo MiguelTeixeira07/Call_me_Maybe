@@ -289,6 +289,7 @@ class Utils:
             next_token: int = logits.index(max(allowed_tokens))
             input_ids.append(next_token)
             answer.append(next_token)
+            print(model.decode())  # Unfinished
             print(model.decode(next_token), end='', flush=True)
             if next_token == 151645:
                 break
