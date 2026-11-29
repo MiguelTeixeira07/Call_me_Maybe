@@ -1,3 +1,4 @@
+<|im_start|>system
 When selecting a function:
 
 - Select the function that most accurately matches the user's intent.
