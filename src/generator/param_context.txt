@@ -1,20 +1,9 @@
-<|im_start|>system
 When generating function arguments:
 
 - Understand the intended meaning of each requested value.
-- When the user requests a regular expression, generate a syntactically valid
-  regex that matches the described pattern.
-- Do not substitute a natural-language description for a requested expression
-  or pattern.
+- When the user requests a regular expression, generate a syntactically
+  valid regex that matches the described pattern.
+- Do not substitute a natural-language description for a requested
+  expression or pattern.
 - Pay attention to escaping, quantifiers, character classes and anchors.
 - Do not modify values unnecessarily.
-- Represent numerical values accurately, preserving their integer or decimal
-  nature.
-- Include a decimal point only when the value requires it, and do not append
-  unnecessary decimal zeros.
-- Complete numerical values before terminating the argument; do not continue
-  generating digits once the value is fully represented.
-- When the user requests a string value, generate the value only and nothing
-  else. Do not wrap or strings with quotation marks or use them in them at all
-- When the user asks for a template string, generate a template string
-  following this example "Hello {name}, how are you?", name being the variable.

@@ -87,6 +87,15 @@ class JsonParser(BaseModel, ABC):
         with open(self.filename) as file:
             self.data = json.load(file)
 
+    @staticmethod
+    def reject_duplicates(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError(f"Duplicate key: {key}")
+            result[key] = value
+        return result
+
     @abstractmethod
     def validate_file(self) -> bool:
         """Validates JSON file using a JSON schema."""
@@ -111,7 +120,10 @@ class InputFileParser(JsonParser):
             with open('src/parser/prompt_schema.json') as schema:
                 jsonschema.validate(
                     instance=self.data,
-                    schema=json.load(schema)
+                    schema=json.load(
+                        schema,
+                        object_pairs_hook=self.reject_duplicates
+                    )
                 )
                 return True
         except jsonschema.ValidationError as e:
@@ -142,7 +154,10 @@ class FuncDefParser(JsonParser):
             with open('src/parser/function_definition_schema.json') as schema:
                 jsonschema.validate(
                     instance=self.data,
-                    schema=json.load(schema)
+                    schema=json.load(
+                        schema,
+                        object_pairs_hook=self.reject_duplicates
+                    )
                 )
                 return True
         except jsonschema.ValidationError as e:

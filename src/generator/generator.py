@@ -131,8 +131,6 @@ class FunctionCaller:
         output: list[Func] = []
         answers: list[str] = []
         context: str = ''
-        ans: str
-        param_type: str
         input_ids: list[int] = []
 
         for func_name, prompt, u_prompt in zip(
@@ -143,10 +141,10 @@ class FunctionCaller:
             chosen_func: FuncDefData = next(
                 func for func in functions if func_name == func.name
             )
-            #if any(
-            #    t.type in ('string', 'str') for t in chosen_func.parameters.values()
-            #):
-            prompt = '<|im_start|>user\n' + u_prompt + '<|im_end|>'
+            if any(
+                t.type == 'string' for t in chosen_func.parameters.values()
+            ):
+                prompt = u_prompt
 
             print(f'Prompt: "{prompt}"')
             print(f'Function: "{func_name}"')
@@ -158,17 +156,19 @@ class FunctionCaller:
             ).tolist()[0]
             answers = []
             for param, type in chosen_func.parameters.items():
-                param_type = Utils.get_param_type(type.type, model)
+                print(f'Param "{param}": "', end='')
                 answer, input_ids = Utils.generate_param(
                     param,
-                    param_type,
+                    type.type,
                     input_ids,
                     model
                 )
-                ans = model.decode(answer)
-                answers.append(ans)
+                answers.append(answer)
 
-                print(f'== Answer ==\nParam "{param}": "{ans}"')
+            answers = Utils.format_answers(
+                answers,
+                [t.type for t in chosen_func.parameters.values()]
+            )
 
             output.append(Func(
                 prompt=u_prompt,

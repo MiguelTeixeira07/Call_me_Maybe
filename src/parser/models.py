@@ -72,9 +72,18 @@ class FuncDefData(BaseModel):
         """Type of a parameter or return value.
 
         Attributes:
-            type (str): Name of the type.
+            type (Literal['number', 'string']): Name of the type.
         """
-        type: str
+        type: Literal[
+            'number',
+            'string',
+            'boolean',
+            'array',
+            'object',
+            'null',
+            'integer',
+            'float'
+        ]
 
     name: str
     description: str

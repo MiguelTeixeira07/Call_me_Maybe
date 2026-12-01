@@ -152,18 +152,13 @@ class Utils:
         Returns:
             str: Context text describing the available functions.
         """
-        context: str = ''
-        
-        with open('src/generator/param_context.txt') as fd:
-            context += fd.read()
-        context += '\nThese are your functions. Only one must be chosen at a '
+        context: str = \
+            'These are your functions. Only one must be chosen at a '
         context += 'time. Choose the best one for each task.\n'
         for function in functions:
             context += 'function name: ' + \
                 function.name.replace('fn_', '') + '\n'
             context += 'description: ' + function.description + '\n\n'
-
-        context += '<|im_end|>'
 
         return context
 
@@ -190,7 +185,6 @@ class Utils:
         for name, type in chosen_func.parameters.items():
             context += '\t' + name + ': ' + type.type + '\n'
 
-        context += '<|im_end|>'
         return context
 
     @staticmethod
@@ -212,7 +206,7 @@ class Utils:
         for func in functions:
             file_content += '\n  {\n'
             file_content += '    "prompt": "' + \
-                func.prompt.replace('"', '\\"') + '",\n'
+                func.prompt.replace('\\', '\\\\').replace('"', '\\"') + '",\n'
             file_content += f'    "name": "{func.name}",\n'
             file_content += '    "parameters": {' + ', '.join([
                 f'"{name}": ' + val for name, val in func.params.items()
@@ -230,7 +224,7 @@ class Utils:
         type: str,
         input_ids: list[int],
         model: Small_LLM_Model
-    ) -> tuple[list[int], list[int]]:
+    ) -> tuple[str, list[int]]:
         """Generates the value of a single parameter.
 
         Appends a follow-up question to the input and generates tokens
@@ -248,77 +242,50 @@ class Utils:
             tuple[list[int], list[int]]: The generated token ids and the
                 updated input ids.
         """
-        start_time: float = time.perf_counter()
-        follow_up: str = (
-            '\n<|im_start|>user\n'
-            f'What is the best value for parameter {param}?<|im_end|>'
-            '\n<|im_start|>assistant\n'
-            f'<think>\nThe best value for parameter "{param}" is '
-        )
+        follow_up: str = f'\nThe best value for parameter "{param}" is "'
         input_ids += model.encode(follow_up).tolist()[0]
+        start: float = time.perf_counter()
 
         logits: list[float] = []
         answer: list[int] = []
-        allowed_tokens: list[float]
-        while True:
-            if time.perf_counter() - start_time >= 30:
-                raise TimeoutError(
-                    f'Parameter generation timed out: {model.decode(answer)}'
-                )
-            """ if type == 'number':
+        while '"' not in model.decode(answer):
+            if time.perf_counter() - start > 30:
+                print('\n- Parameter generation timed out.')
+                break
+            if type in ('number', 'integer', 'float'):
                 logits = Utils.restrict_logits(
                     model.get_logits_from_input_ids(input_ids),
                     set(model.encode('0123456789."').tolist()[0])
                 )
-            else: """
-            logits = model.get_logits_from_input_ids(
-                input_ids
-            )
-            if type == 'string':
-                allowed_tokens = logits
             else:
-                allowed_tokens = Utils.restrict_logits(
-                    logits,
-                    set([
-                        '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '.',
-                        '+', 'e', '-', ',',
-                        model.encode('<|im_end|>').tolist()[0][0],
-                        model.encode('</think>').tolist()[0][0]
-                    ])
+                logits = model.get_logits_from_input_ids(
+                    input_ids
                 )
-            next_token: int = logits.index(max(allowed_tokens))
+            next_token: int = logits.index(max(logits))
             input_ids.append(next_token)
             answer.append(next_token)
-            print(model.decode())  # Unfinished
             print(model.decode(next_token), end='', flush=True)
-            if next_token == 151645:
-                break
 
-        return (answer, input_ids)
+        print()
+        ans: str = model.decode(answer)
+        ans = ans[:ans.index('"') if '"' in ans else len(ans)]
+        return (ans, input_ids)
 
     @staticmethod
-    def get_param_type(param_type: str, model: Small_LLM_Model) -> str:
-        prompt: str = (
-            'You are going to choose the most adequate data type for a'
-            'parameter based on the type it is stated on its description.\n'
-            '  - If a parameter says it is a float, integer or any other data'
-            'type name or abbreviation of a name related to numbers in'
-            'computer science, you are meant to choose "number".\n'
-            '  - If a parameter says it is anything that cannot be passed as'
-            'just numbers, choose "string".\n'
-            f'The type of this parameter is {param_type}\n'
-            'This parameter gets a '
-        )
-        input_ids: list[int] = model.encode(prompt).tolist()[0]
-        logits: list[float] = model.get_logits_from_input_ids(input_ids)
-        allowed_tokens: list[float] = Utils.restrict_logits(
-            logits,
-            set([
-                model.encode('string').tolist()[0][0],
-                model.encode('number').tolist()[0][0]
-            ])
-        )
+    def format_answers(answers: list[str], types: list[str]) -> list[str]:
+        output: list[str] = []
+        for answer, type in zip(answers, types):
+            if type in ('integer', 'float', 'number'):
+                answer = answer.strip('"')
+                answer = answer.strip('.')
+            match type:
+                case 'integer':
+                    answer = str(int(answer))
+                case 'float' | 'number':
+                    answer = str(float(answer))
+                case 'string':
+                    answer = '"' + answer + '"'
 
-        chosen_type: str = model.decode(logits.index(max(allowed_tokens)))
+            output.append(answer)
 
-        return chosen_type
+        return output
