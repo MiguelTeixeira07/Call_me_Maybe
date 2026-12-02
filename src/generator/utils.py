@@ -264,7 +264,7 @@ class Utils:
             next_token: int = logits.index(max(logits))
             input_ids.append(next_token)
             answer.append(next_token)
-            print(model.decode(next_token), end='', flush=True)
+            print(model.decode([next_token]), end='', flush=True)
 
         print()
         ans: str = model.decode(answer)

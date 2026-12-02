@@ -85,15 +85,20 @@ class JsonParser(BaseModel, ABC):
         Gets the data from the JSON file and stores it for later use.
         """
         with open(self.filename) as file:
-            self.data = json.load(file)
+            self.data = json.load(
+                file,
+                object_pairs_hook=self.reject_duplicates
+            )
 
     @staticmethod
-    def reject_duplicates(pairs):
-        result = {}
+    def reject_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        result: dict[str, Any] = {}
+
         for key, value in pairs:
             if key in result:
                 raise ValueError(f"Duplicate key: {key}")
             result[key] = value
+
         return result
 
     @abstractmethod
@@ -120,10 +125,7 @@ class InputFileParser(JsonParser):
             with open('src/parser/prompt_schema.json') as schema:
                 jsonschema.validate(
                     instance=self.data,
-                    schema=json.load(
-                        schema,
-                        object_pairs_hook=self.reject_duplicates
-                    )
+                    schema=json.load(schema)
                 )
                 return True
         except jsonschema.ValidationError as e:
@@ -154,10 +156,7 @@ class FuncDefParser(JsonParser):
             with open('src/parser/function_definition_schema.json') as schema:
                 jsonschema.validate(
                     instance=self.data,
-                    schema=json.load(
-                        schema,
-                        object_pairs_hook=self.reject_duplicates
-                    )
+                    schema=json.load(schema)
                 )
                 return True
         except jsonschema.ValidationError as e:
